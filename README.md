@@ -1,214 +1,153 @@
-# HireMate-Ai
+# HireMate AI — Interview Studio
 
-📌 Overview
+HireMate is a mock-interview web app. Choose a role, optionally upload a resume, and answer questions tailored to your experience. After the interview, you get a scorecard with feedback on technical knowledge, communication, and role fit.
 
-This project is a fully integrated AI-based interview preparation system that analyzes resumes, generates intelligent interview questions, evaluates candidate answers, and even supports voice-based mock interviews. Built with Flask, Google Gemini AI, and advanced speech-processing tools, it provides a realistic, interactive, and automated interview experience.
+The React studio runs locally with esbuild. Flask handles uploads, calls Gemini, and saves interviews and scorecards in PostgreSQL.
 
-The system simulates a complete hiring workflow — from resume assessment to interview scoring — making it highly useful for students, job seekers, and interview preparation platforms.
+## Try an interview
 
-🚀 Key Features
-🔍 1. AI Resume Analysis
+1. Open **HireMate → Open studio**. Enter a job role, an optional company, and a question count from 1 to 10.
+2. Upload a text-based PDF or UTF-8 TXT resume for a role-specific review, or skip the upload. Select **Prepare interview**.
+3. Answer each question by typing or using dictation in a supported browser. You can revisit earlier answers before submitting.
+4. Select **Get scorecard** to see your overall score out of 100, three component scores out of 10, and written feedback. Select **Download report** to save the questions, answers, and feedback as a text file.
 
-Extracts resume content from PDF and TXT files.
+For a quick demo, choose **Backend Developer**, select **1 question**, and skip the resume. This flow makes one Gemini request for questions and one for scoring. A resume review adds a third request.
 
-Uses Gemini AI to:
+## Run locally on Windows
 
-Score role suitability (out of 10)
+You’ll need Python 3.12, Node.js with npm, PostgreSQL with the `psql` client, and a Gemini API key with access to a text model that supports the Interactions API. The examples use PostgreSQL 19 on port 5432. Adjust its installation path and port if yours differ.
 
-Provide concise improvement feedback
+### 1. Clone and install the web backend
 
-Integrated via /resume-score API endpoint.
+```powershell
+git clone https://github.com/Kanhaiya0904/HireMate-Ai.git
+cd HireMate-Ai
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install Flask flask-cors pdfminer.six "psycopg>=3.2,<4" python-dotenv google-genai
+```
 
-🎤 2. Voice-Based Mock Interview
+These packages cover the Flask app. The older standalone Python interview scripts have separate speech and Gemini SDK dependencies.
 
-Asks questions aloud using Text-to-Speech (pyttsx3)
+### 2. Create the database
 
-Records user answers using SpeechRecognition
+From the project root, open PostgreSQL as an administrator:
 
-Automatically adds punctuation using DeepMultilingualPunctuation
+```powershell
+& "C:\Program Files\PostgreSQL\19\bin\psql.exe" -h 127.0.0.1 -p 5432 -U postgres -d postgres
+```
 
-Converts speech to text for accurate evaluation
+For a fresh installation, enter these lines at the `postgres=#` prompt. The password prompt sets the password for the application role.
 
-Delivers a real-life interview experience.
+```sql
+CREATE ROLE hiremate_app LOGIN;
+\password hiremate_app
+CREATE DATABASE hiremate_backend OWNER hiremate_app;
+\q
+```
 
-❓ 3. AI-Generated Interview Questions
+If you already have that role and database, reuse them. From PowerShell, apply the schema as the application role:
 
-The system generates customized questions based on:
+```powershell
+& "C:\Program Files\PostgreSQL\19\bin\psql.exe" -h 127.0.0.1 -p 5432 -U hiremate_app -d hiremate_backend -v ON_ERROR_STOP=1 --single-transaction -f .\schema.sql
+```
 
-Job role
+### 3. Configure the environment
 
-Company
+Create a file named `.env` **beside `app.py`**. Replace the password, key, and model placeholders with your own values. The model value is the bare model ID available to your API project.
 
-Resume summary
+```dotenv
+PGHOST=127.0.0.1
+PGPORT=5432
+PGDATABASE=hiremate_backend
+PGUSER=hiremate_app
+PGPASSWORD='your-application-role-password'
+PSYCOPG_IMPL=python
+POSTGRES_BIN='C:/Program Files/PostgreSQL/19/bin'
+GEMINI_API_KEY='your-server-side-key'
+GEMINI_MODEL='your-model-id'
+```
 
-Uses Gemini 1.5 Flash to produce short, clear, professional questions.
+The Windows setup uses the PostgreSQL client DLLs in `POSTGRES_BIN`. Keep credentials in the local `.env` file. The browser sends requests to Flask and does not need the Gemini key.
 
-📝 4. Smart Answer Evaluation
+### 4. Start Flask and the React studio
 
-For every interview session, the system evaluates:
+**Terminal 1** — from the repository root:
 
-Category	Score
-Technical Knowledge	0–10
-Communication Skills	0–10
-Role Fit	0–10
-Final Score	Average
+```powershell
+.\.venv\Scripts\python.exe .\app.py
+```
 
-It also provides short, constructive feedback to guide improvement.
+Open <http://127.0.0.1:5000/health>. The expected response is `{"database":"connected","status":"ok"}`. This checks access to both PostgreSQL tables. A live interview also requires a working Gemini connection and available quota.
 
-🧩 5. Flask Backend API
+**Terminal 2** — from the repository root:
 
-The backend includes routes for:
+```powershell
+cd .\Frontend-React
+npm ci
+npm start
+```
 
-Uploading & scoring resumes
+Open **<http://localhost:5173>**. Use this hostname to match Flask’s default allowed origin. On later runs, use `npm start` in the same folder. To generate a static build, run `npm run build`; the output goes to `Frontend-React/dist/`.
 
-Generating interview questions
+## API
 
-Evaluating user answers
+| Method and route | Request | Result |
+| --- | --- | --- |
+| `GET /health` | None | Database readiness |
+| `POST /resume-score` | Multipart fields: `role`, `resume` | Resume ID, filename, role, and written evaluation |
+| `POST /interview` | JSON: `jobRole`, optional `companyName`, `numQuestions`, `resume_id` | Interview ID and ordered questions with IDs and text |
+| `POST /evaluate` | JSON: `interview_id`, `answers` (strings in question order) | Technical, communication, and role-fit scores, overall score, and feedback |
 
-Running mock interview sessions
+Resume uploads support PDF and TXT up to **5 MiB**. Scanned PDFs need a text layer. Each answer must contain some non-whitespace text and be at most 5,000 characters long.
 
-Built with:
+### Scoring and retries
 
-Flask
+The backend averages the three component scores, multiplies by 10, and rounds to a whole number. For example, technical **6.5**, communication **8.5**, and role fit **7** produce **73/100**.
 
-Flask-CORS
+PostgreSQL stores resume evaluations in `resume_reviews` and interview questions, submitted answers, and final evaluations in `interviews`. A conditional update protects a completed scorecard from being overwritten. Repeating an already-completed submission with identical answers returns its saved scorecard. Submitting changed answers for that interview returns `409 Conflict`.
 
-pdfminer.six
+If scoring is slow, **Stop waiting** returns to your answers. The server may still finish the request. Retry with the same answers to retrieve a completed score. Refreshing the page starts a new browser session.
 
-google-generativeai
+## Tests
 
-SpeechRecognition
+From the repository root:
 
-pyttsx3
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v test_evaluation
+```
 
-🔊 6. Speech Processing Utilities
+The route tests use controlled Gemini responses and database mocks. They cover duplicate submissions, conflicting answers, temporary provider failures, and quota handling. To check persistence after a live interview, connect to `hiremate_backend` and run:
 
-stt.py
+```sql
+SELECT role,
+       jsonb_array_length(questions) AS question_count,
+       jsonb_array_length(qa) AS answer_count,
+       evaluation->>'total_score' AS score
+FROM public.interviews
+WHERE evaluation IS NOT NULL
+ORDER BY created_at DESC
+LIMIT 5;
+```
 
-Converts speech to text
+## Troubleshooting
 
-Adds punctuation for clarity
+| Symptom | What to check |
+| --- | --- |
+| Studio loads but cannot reach Flask | Start the backend on port 5000, visit the health endpoint, and open the frontend at `http://localhost:5173`. |
+| Psycopg reports a DLL or `libpq` error on Windows | Verify that `POSTGRES_BIN` points to the PostgreSQL directory containing `libpq.dll` and that `PSYCOPG_IMPL=python` is set. |
+| Gemini reports `429` | Check the model’s quota in the API project associated with your key. Wait for the indicated reset or use a model available within that project’s quota. |
+| Gemini reports `503` or times out | Retry later. During evaluation, keep the tab open to preserve the answers for retry. |
+| Port 5173 is occupied | Stop the old frontend process with Ctrl+C before running `npm start` in `Frontend-React`. |
 
-Handles noisy environments
+## Project layout
 
-tts.py
+| Path | Purpose |
+| --- | --- |
+| `app.py` | Flask routes, input validation, Gemini calls, and scorecard persistence |
+| `db.py`, `schema.sql` | PostgreSQL connection settings and table definitions |
+| `test_evaluation.py` | Backend regression tests |
+| `Frontend-React/` | Current React studio, esbuild configuration, and local visual assets |
+| `Frontend/` | Earlier Vite frontend retained in the repository |
+| `CE.py`, `Execution.py`, `Interview_agent.py`, `Resume_Scoring.py` | Earlier standalone interview and resume tools |
 
-Generates offline speech output
-
-Used to speak interview questions
-
-🛠 Tech Stack
-Backend
-
-Python
-
-Flask
-
-Flask-CORS
-
-AI Models
-
-Google Gemini 1.5 Flash (question generation + evaluation)
-
-DeepMultilingualPunctuation (answer correction)
-
-Speech Processing
-
-SpeechRecognition
-
-pyttsx3 (offline TTS)
-
-Resume Parsing
-
-pdfminer.six
-
-📁 Project Structure
-📦 AI-Mock-Interview-System
-├── app.py                 # Flask backend & API endpoints
-├── Resume_Scoring.py      # Resume extraction + AI scoring
-├── CE.py                  # Main evaluation engine
-├── Execution.py           # End-to-end voice-based interview
-├── Interview_agent.py     # Text-based interview agent
-├── stt.py                 # Speech-to-text with punctuation
-├── tts.py                 # Offline text-to-speech
-├── requirements.txt       # Dependencies
-└── eval_payload.json      # Example evaluation structure
-
-⚙️ How It Works
-1️⃣ User uploads a resume
-
-→ System extracts text and sends it to Gemini
-→ Gets a score + feedback
-
-2️⃣ User starts an interview
-
-→ Gemini creates role-specific questions
-→ User answers via text or voice
-
-3️⃣ System evaluates all answers
-
-→ Generates scores
-→ Provides overall feedback
-→ Displays final report
-
-🧪 API Endpoints
-POST /resume-score
-
-Upload a resume + job role → get AI evaluation.
-
-POST /evaluate
-
-Send Q&A list → get performance scoring.
-
-POST /interview
-
-Fetch default interview questions.
-
-🎯 Use Cases
-
-Interview preparation platforms
-
-Resume screening automation
-
-HR training tools
-
-College final-year projects
-
-Personal interview practice
-
-🛠 Installation
-pip install -r requirements.txt
-
-
-Run backend:
-
-python app.py
-
-
-Run voice interview:
-
-python Execution.py
-
-
-Run text interview:
-
-python Interview_agent.py
-
-
-Run resume scoring:
-
-python Resume_Scoring.py
-
-📌 Future Improvements
-
-Frontend UI (React / Next.js / Flutter)
-
-Dashboard for scores & analytics
-
-Multi-language interview support
-
-Integration with ATS (Applicant Tracking Systems)
-
-⭐ Conclusion
-
-This project brings together AI, speech processing, and automation to create a smart, interactive, and realistic interview preparation platform. Its modular design and strong backend architecture make it highly scalable and easily extendable for real-world use.
+HireMate is a local, single-user practice project. Resume text and interview answers are sent to Gemini for assessment, and reviews and scorecards are stored in the configured database. Use sample candidate data for demonstrations.
