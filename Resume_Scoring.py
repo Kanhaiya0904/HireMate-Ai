@@ -1,9 +1,11 @@
 import os
 import google.generativeai as genai
 from pdfminer.high_level import extract_text
+from dotenv import load_dotenv
 
 # ✅ Configure Gemini API
-genai.configure(api_key="AIzaSyB0BMQerLOFT0QrXk--NJndpnho1phyL4s")  
+load_dotenv(interpolate=False)
+genai.configure(api_key=os.environ["GEMINI_API_KEY"])
 model = genai.GenerativeModel("gemini-1.5-flash")
 
 # 🔹 Function to extract text from resume

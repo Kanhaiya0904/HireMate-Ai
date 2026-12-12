@@ -1,7 +1,6 @@
-
+from dotenv import load_dotenv
 
 # ✅ Configure Gemini
-#genai.configure(api_key="AIzaSyB0BMQerLOFT0QrXk--NJndpnho1phyL4s")  # replace with your Gemini API key
 import os
 import warnings
 import time
@@ -14,7 +13,8 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 warnings.filterwarnings('ignore')
 
 # ✅ Configure Gemini
-genai.configure(api_key="AIzaSyB0BMQerLOFT0QrXk--NJndpnho1phyL4s")  # replace with your Gemini API key
+load_dotenv(interpolate=False)
+genai.configure(api_key=os.environ["GEMINI_API_KEY"])
 model = genai.GenerativeModel("gemini-1.5-flash")
 
 # Initialize STT
